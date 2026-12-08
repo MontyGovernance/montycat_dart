@@ -4,6 +4,8 @@ import 'tls.dart' show TlsSettings;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:io' show File, FileMode, Platform, Process;
+import 'dart:math' show Random;
 import 'tools.dart'
     show
         Permission,
@@ -264,7 +266,8 @@ class Engine {
     return await _executeQuery(["remove-owner", "username", owner]);
   }
 
-  /// Lists all existing owners in the system.
+  /// Lists owners and their data permissions. The superowner gets every
+  /// owner; an owner gets only their own entry (server 1.3.11 and newer).
   ///
   Future<dynamic> listOwners() async {
     return await _executeQuery(["list-owners"]);
@@ -675,6 +678,159 @@ class Engine {
   }) => _policyManifest("policy-apply", document, format);
   Future<dynamic> policyExport({PolicyFormat format = PolicyFormat.json}) =>
       _executeQuery(["policy-export", "format", format.wireName]);
+
+  /// Bytes per upload request, at most (a longer line is sent whole).
+  static const int _uploadChunk = 4 * 1024 * 1024;
+
+  /// Exports [keyspace] and saves it to the local file [path]. Requires the
+  /// superowner.
+  ///
+  /// The engine writes the export in its exports directory; this downloads it
+  /// to [path] (which must not exist) and removes the server's copy. Returns
+  /// the export reply (`file`, `count`, `bytes`, `sha256`) with `saved_to`
+  /// added, or the first failed reply.
+  Future<dynamic> exportKeyspace({
+    required String keyspace,
+    required String path,
+    bool noFreeze = false,
+    String? store,
+  }) =>
+      _exportToFile(path: path, keyspace: keyspace, noFreeze: noFreeze, store: store);
+
+  /// Exports every keyspace of a store to the local file [path]. Requires the
+  /// superowner. The reply lists each keyspace under `keyspaces`.
+  Future<dynamic> exportStore({
+    required String path,
+    bool noFreeze = false,
+    String? store,
+  }) =>
+      _exportToFile(path: path, noFreeze: noFreeze, store: store);
+
+  /// Imports every keyspace in the local export file [path], each under its
+  /// own name. Requires the superowner. Other keyspaces of the store are kept.
+  Future<dynamic> importStore({
+    required String path,
+    bool allowDangling = false,
+    String? store,
+  }) =>
+      _importFromFile(path: path, allowDangling: allowDangling, store: store);
+
+  Future<dynamic> _exportToFile({
+    String? keyspace,
+    required String path,
+    bool noFreeze = false,
+    String? store,
+  }) async {
+    final target = File(path);
+    if (await target.exists()) {
+      return {'status': false, 'payload': null, 'error': '$path already exists'};
+    }
+    final command = ['export', 'store', store ?? this.store];
+    if (keyspace != null) command.addAll(['keyspace', keyspace]);
+    if (noFreeze) command.add('no-freeze');
+    final exported = await _executeQuery(command);
+    if (exported is! Map || exported['status'] != true) return exported;
+    final name = (exported['payload']['file'] as String).split(RegExp(r'[/\\]')).last;
+    final partial = File('$path.partial');
+    try {
+      // Raw database contents: readable by this user only, before any data.
+      await partial.create(exclusive: true);
+      if (!Platform.isWindows) {
+        await Process.run('chmod', ['600', partial.path]);
+      }
+      final sink = await partial.open(mode: FileMode.writeOnlyAppend);
+      try {
+        var offset = 0;
+        while (true) {
+          final chunk = await _executeQuery(
+            ['export-download', 'file', name, 'offset', '$offset'],
+          );
+          if (chunk is! Map || chunk['status'] != true) return chunk;
+          await sink.writeString(chunk['payload']['data'] as String);
+          if (chunk['payload']['done'] == true) break;
+          offset = (chunk['payload']['next'] as num).toInt();
+        }
+      } finally {
+        await sink.close();
+      }
+      await partial.rename(path);
+    } finally {
+      if (await partial.exists()) await partial.delete();
+      await _executeQuery(['export-remove', 'file', name]);
+    }
+    exported['payload']['saved_to'] = path;
+    return exported;
+  }
+
+  /// Replaces [keyspace] with the local export file [path]. Requires the
+  /// superowner.
+  ///
+  /// Uploads [path] to the engine, imports it, and removes the server's copy.
+  /// The engine checks the whole file before changing anything. Returns the
+  /// import reply, or the first failed reply.
+  Future<dynamic> importKeyspace({
+    required String keyspace,
+    required String path,
+    bool allowDangling = false,
+    String? store,
+  }) =>
+      _importFromFile(
+        path: path,
+        keyspace: keyspace,
+        allowDangling: allowDangling,
+        store: store,
+      );
+
+  Future<dynamic> _importFromFile({
+    String? keyspace,
+    required String path,
+    bool allowDangling = false,
+    String? store,
+  }) async {
+    final random = Random.secure();
+    final suffix = List.generate(8, (_) => random.nextInt(16).toRadixString(16)).join();
+    final name = 'upload.${DateTime.now().millisecondsSinceEpoch}.$suffix.mcx';
+    try {
+      var offset = 0;
+      final chunk = StringBuffer();
+      Future<dynamic> send(bool last) async {
+        final command = [
+          'export-upload', 'file', name, 'offset', '$offset', 'data', chunk.toString(),
+        ];
+        if (last) command.add('final');
+        final reply = await _executeQuery(command);
+        if (reply is Map && reply['status'] == true) {
+          offset = (reply['payload']['size'] as num).toInt();
+        }
+        chunk.clear();
+        return reply;
+      }
+
+      final lines = File(path)
+          .openRead()
+          .transform(utf8.decoder)
+          .transform(const LineSplitter());
+      var size = 0;
+      await for (final line in lines) {
+        chunk.write('$line\n');
+        size += utf8.encode(line).length + 1;
+        if (size >= _uploadChunk) {
+          final reply = await send(false);
+          if (reply is! Map || reply['status'] != true) return reply;
+          size = 0;
+        }
+      }
+      final last = await send(true);
+      if (last is! Map || last['status'] != true) return last;
+      final command = ['import', 'store', store ?? this.store];
+      if (keyspace != null) command.addAll(['keyspace', keyspace]);
+      command.addAll(['file', name]);
+      if (allowDangling) command.add('allow-dangling');
+      return await _executeQuery(command);
+    } finally {
+      await _executeQuery(['export-remove', 'file', name]);
+    }
+  }
 
   /// Enables the DB-wide "wait for index" default.
   ///

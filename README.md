@@ -614,6 +614,45 @@ access**; to delegate *administrative* capabilities such as provisioning keyspac
 managing schemas, see [Data-mesh governance](#data-mesh-governance-for-shared-and-multi-tenant-deployments)
 at the end of this document.
 
+Signed in as an owner, `listOwners()` returns only that owner's own entry, so an owner
+can see what they may access. An owner also sees only the stores and keyspaces they can
+reach.
+
+## 📦 Export & Import
+
+Copy a keyspace, or a whole store, between instances — for example from development to
+production. The export file is saved on your machine; the client moves it to and from
+the server for you. Requires the superowner.
+
+```dart
+// One keyspace
+await engine.exportKeyspace(keyspace: 'orders', path: 'orders.mcx');
+await production.importKeyspace(keyspace: 'orders', path: 'orders.mcx');
+await production.importKeyspace(keyspace: 'orders_copy', path: 'orders.mcx'); // another name
+
+// Every keyspace of a store
+await engine.exportStore(path: 'catalog.mcx');
+await production.importStore(path: 'catalog.mcx'); // creates the store if it is missing
+```
+
+- Records keep their keys, values, pointers, timestamps, expirations, and semantic
+  vectors, so pointers into the copied data keep working.
+- `importStore` replaces each keyspace in the file and keeps the target store's other
+  keyspaces.
+- The whole file is checked before anything changes. Pointers to records that exist
+  neither in the file nor on the target are refused; pass `allowDangling: true` to
+  import anyway.
+- Writes to the exported keyspaces wait while an export runs; `noFreeze: true` skips
+  that and accepts a copy that may include changes made meanwhile.
+- An existing local file is never overwritten. Both sides need the same
+  `major.minor` server version. Each call also takes `store` to use a store other
+  than the engine's.
+- In a sandboxed app, such as on macOS, save to a folder the app may write, such as
+  Downloads.
+
+The reply carries `count`, `bytes`, `sha256`, and the local `saved_to` path for an
+export, and `count`, `keyspaces`, and `warnings` for an import.
+
 ## ⚡ Features in Action
 - 🧠 AI Semantic & Vector Search: rank items by meaning with on-device embeddings — kNN vector search for **RAG, AI agents & LLM apps**, no external API.
 - Async by Default: Full async/await support for all operations.

@@ -1,3 +1,21 @@
+## 1.2.7 - 2026-12-08
+
+### Added
+
+- Copy a keyspace or a whole store between instances, for example from
+  development to production, with the export file kept on this machine:
+  `Engine.exportKeyspace()`, `Engine.importKeyspace()`,
+  `Engine.exportStore()`, and `Engine.importStore()`. Records keep their keys,
+  values, pointers, timestamps, expirations, and semantic vectors. Exports
+  never overwrite an existing local file and are created readable only by the
+  current user; the server's copy is removed afterwards, also when an import
+  fails. Superowner only. Requires Montycat Semantic server 1.3.11 or newer.
+
+### Changed
+
+- `Engine.listOwners()` called with owner credentials returns that owner's own
+  entry on servers 1.3.11 and newer, instead of failing.
+
 ## 1.2.6 - 2026-11-01
 
 ### Added
