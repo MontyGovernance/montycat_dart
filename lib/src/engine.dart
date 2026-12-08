@@ -266,7 +266,8 @@ class Engine {
     return await _executeQuery(["remove-owner", "username", owner]);
   }
 
-  /// Lists all existing owners in the system.
+  /// Lists owners and their data permissions. The superowner gets every
+  /// owner; an owner gets only their own entry (server 1.3.11 and newer).
   ///
   Future<dynamic> listOwners() async {
     return await _executeQuery(["list-owners"]);
