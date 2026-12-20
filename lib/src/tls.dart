@@ -62,12 +62,13 @@ String normalizeFingerprint(
   String value, [
   String source = 'certificateFingerprint',
 ]) {
-  final String cleaned = value
-      .trim()
-      .replaceAll(':', '')
-      .replaceAll(' ', '')
-      .replaceAll('-', '')
-      .toLowerCase();
+  final String cleaned =
+      value
+          .trim()
+          .replaceAll(':', '')
+          .replaceAll(' ', '')
+          .replaceAll('-', '')
+          .toLowerCase();
 
   final bool hexadecimal = RegExp(r'^[0-9a-f]{64}$').hasMatch(cleaned);
   if (!hexadecimal) {
@@ -75,7 +76,7 @@ String normalizeFingerprint(
       value,
       source,
       'must be a SHA-256 fingerprint (64 hex characters, optionally '
-          'colon-separated)',
+      'colon-separated)',
     );
   }
 

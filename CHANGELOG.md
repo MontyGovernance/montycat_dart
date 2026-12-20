@@ -1,3 +1,9 @@
+## 1.2.8 - 2026-12-20
+
+### Changed
+
+- Source formatted with the current Dart formatter. No behaviour changes.
+
 ## 1.2.7 - 2026-12-08
 
 ### Added

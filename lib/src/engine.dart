@@ -694,8 +694,12 @@ class Engine {
     required String path,
     bool noFreeze = false,
     String? store,
-  }) =>
-      _exportToFile(path: path, keyspace: keyspace, noFreeze: noFreeze, store: store);
+  }) => _exportToFile(
+    path: path,
+    keyspace: keyspace,
+    noFreeze: noFreeze,
+    store: store,
+  );
 
   /// Exports every keyspace of a store to the local file [path]. Requires the
   /// superowner. The reply lists each keyspace under `keyspaces`.
@@ -703,8 +707,7 @@ class Engine {
     required String path,
     bool noFreeze = false,
     String? store,
-  }) =>
-      _exportToFile(path: path, noFreeze: noFreeze, store: store);
+  }) => _exportToFile(path: path, noFreeze: noFreeze, store: store);
 
   /// Imports every keyspace in the local export file [path], each under its
   /// own name. Requires the superowner. Other keyspaces of the store are kept.
@@ -712,8 +715,7 @@ class Engine {
     required String path,
     bool allowDangling = false,
     String? store,
-  }) =>
-      _importFromFile(path: path, allowDangling: allowDangling, store: store);
+  }) => _importFromFile(path: path, allowDangling: allowDangling, store: store);
 
   Future<dynamic> _exportToFile({
     String? keyspace,
@@ -723,14 +725,19 @@ class Engine {
   }) async {
     final target = File(path);
     if (await target.exists()) {
-      return {'status': false, 'payload': null, 'error': '$path already exists'};
+      return {
+        'status': false,
+        'payload': null,
+        'error': '$path already exists',
+      };
     }
     final command = ['export', 'store', store ?? this.store];
     if (keyspace != null) command.addAll(['keyspace', keyspace]);
     if (noFreeze) command.add('no-freeze');
     final exported = await _executeQuery(command);
     if (exported is! Map || exported['status'] != true) return exported;
-    final name = (exported['payload']['file'] as String).split(RegExp(r'[/\\]')).last;
+    final name =
+        (exported['payload']['file'] as String).split(RegExp(r'[/\\]')).last;
     final partial = File('$path.partial');
     try {
       // Raw database contents: readable by this user only, before any data.
@@ -742,9 +749,13 @@ class Engine {
       try {
         var offset = 0;
         while (true) {
-          final chunk = await _executeQuery(
-            ['export-download', 'file', name, 'offset', '$offset'],
-          );
+          final chunk = await _executeQuery([
+            'export-download',
+            'file',
+            name,
+            'offset',
+            '$offset',
+          ]);
           if (chunk is! Map || chunk['status'] != true) return chunk;
           await sink.writeString(chunk['payload']['data'] as String);
           if (chunk['payload']['done'] == true) break;
@@ -773,13 +784,12 @@ class Engine {
     required String path,
     bool allowDangling = false,
     String? store,
-  }) =>
-      _importFromFile(
-        path: path,
-        keyspace: keyspace,
-        allowDangling: allowDangling,
-        store: store,
-      );
+  }) => _importFromFile(
+    path: path,
+    keyspace: keyspace,
+    allowDangling: allowDangling,
+    store: store,
+  );
 
   Future<dynamic> _importFromFile({
     String? keyspace,
@@ -788,14 +798,21 @@ class Engine {
     String? store,
   }) async {
     final random = Random.secure();
-    final suffix = List.generate(8, (_) => random.nextInt(16).toRadixString(16)).join();
+    final suffix =
+        List.generate(8, (_) => random.nextInt(16).toRadixString(16)).join();
     final name = 'upload.${DateTime.now().millisecondsSinceEpoch}.$suffix.mcx';
     try {
       var offset = 0;
       final chunk = StringBuffer();
       Future<dynamic> send(bool last) async {
         final command = [
-          'export-upload', 'file', name, 'offset', '$offset', 'data', chunk.toString(),
+          'export-upload',
+          'file',
+          name,
+          'offset',
+          '$offset',
+          'data',
+          chunk.toString(),
         ];
         if (last) command.add('final');
         final reply = await _executeQuery(command);
@@ -806,10 +823,9 @@ class Engine {
         return reply;
       }
 
-      final lines = File(path)
-          .openRead()
-          .transform(utf8.decoder)
-          .transform(const LineSplitter());
+      final lines = File(
+        path,
+      ).openRead().transform(utf8.decoder).transform(const LineSplitter());
       var size = 0;
       await for (final line in lines) {
         chunk.write('$line\n');

@@ -137,7 +137,11 @@ Future<Socket> _openSocket(
   tls?.assertUsableWith(useTls);
 
   if (!useTls) {
-    return await Socket.connect(host, port, timeout: const Duration(seconds: 10));
+    return await Socket.connect(
+      host,
+      port,
+      timeout: const Duration(seconds: 10),
+    );
   }
 
   // `onBadCertificate` fires only when the platform's own check fails, so it
