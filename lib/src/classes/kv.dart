@@ -6,10 +6,12 @@ import '../tools.dart' show Limit, ResultOrder, SearchMode;
 import '../utils.dart' show sendData;
 import '../functions/generic.dart'
     show
+        blankFieldNameMessage,
         convertCustomKey,
         convertCustomKeys,
         convertCustomKeysValues,
-        convertToBinaryQuery;
+        convertToBinaryQuery,
+        hasBlankFieldName;
 
 /// Abstract base class for interacting with the MontyCat database.
 /// Provides methods for connection handling, schema enforcement,
@@ -478,6 +480,10 @@ abstract class KV {
   }) async {
     if (bulkKeysValues.isEmpty && bulkCustomKeysValues.isEmpty) {
       throw ArgumentError("No key-value pairs provided for update.");
+    }
+    if (hasBlankFieldName(bulkKeysValues.values) ||
+        hasBlankFieldName(bulkCustomKeysValues.values)) {
+      throw ArgumentError(blankFieldNameMessage);
     }
 
     Map<String, dynamic> finalMap = Map.from(bulkKeysValues);

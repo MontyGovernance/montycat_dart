@@ -23,6 +23,42 @@ Map<String, dynamic> convertCustomKeysValues(Map<String, dynamic> keysValues) {
   };
 }
 
+/// Error message used when a value to be written has a blank field name.
+const String blankFieldNameMessage =
+    "Field names must not be empty or whitespace-only";
+
+// Runs on every write, so no regex: most names fail on the first character.
+bool _isBlankName(String name) {
+  for (var i = 0; i < name.length; i++) {
+    final c = name.codeUnitAt(i);
+    if (c != 32 && c != 9 && c != 10 && c != 13) return false;
+  }
+  return true;
+}
+
+/// Returns true if [value] contains a map key (field name) that is empty or
+/// made only of spaces, tabs, `\n` or `\r`, at any nesting depth, including
+/// maps inside lists. Empty-string values are allowed.
+bool hasBlankFieldName(Object? value) {
+  if (value is Map) {
+    for (final entry in value.entries) {
+      final key = entry.key;
+      if (key is String && _isBlankName(key)) return true;
+      final inner = entry.value;
+      if ((inner is Map || inner is Iterable) && hasBlankFieldName(inner)) {
+        return true;
+      }
+    }
+  } else if (value is Iterable) {
+    for (final item in value) {
+      if ((item is Map || item is Iterable) && hasBlankFieldName(item)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 /// Recursively processes pointers and timestamps in a value map.
 ///
 /// - Converts Pointer objects using `serialize()`.

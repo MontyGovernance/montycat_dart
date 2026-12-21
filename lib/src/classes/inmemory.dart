@@ -1,7 +1,12 @@
 import '../classes/kv.dart';
 import 'dart:convert';
 import 'dart:typed_data';
-import '../functions/generic.dart' show convertCustomKey, convertToBinaryQuery;
+import '../functions/generic.dart'
+    show
+        blankFieldNameMessage,
+        convertCustomKey,
+        convertToBinaryQuery,
+        hasBlankFieldName;
 
 /// In-memory implementation of a keyspace.
 /// Provides high-performance, non-persistent storage with optional
@@ -220,6 +225,9 @@ class KeyspaceInMemory extends KV {
     if (bulkValues.isEmpty) {
       throw ArgumentError("No values provided for bulk insertion.");
     }
+    if (hasBlankFieldName(bulkValues)) {
+      throw ArgumentError(blankFieldNameMessage);
+    }
 
     final query = convertToBinaryQuery(
       cls: this,
@@ -267,6 +275,9 @@ class KeyspaceInMemory extends KV {
     if (key == null || key.isEmpty) {
       throw ArgumentError("No key provided");
     }
+    if (hasBlankFieldName(updates)) {
+      throw ArgumentError(blankFieldNameMessage);
+    }
 
     final query = convertToBinaryQuery(
       cls: this,
@@ -299,6 +310,9 @@ class KeyspaceInMemory extends KV {
   }) async {
     if (value.isEmpty) {
       throw ArgumentError("No value provided for insertion.");
+    }
+    if (hasBlankFieldName(value)) {
+      throw ArgumentError(blankFieldNameMessage);
     }
 
     final query = convertToBinaryQuery(
@@ -336,6 +350,9 @@ class KeyspaceInMemory extends KV {
   }) async {
     if (value.isEmpty) {
       throw ArgumentError("No value provided for insertion.");
+    }
+    if (hasBlankFieldName(value)) {
+      throw ArgumentError(blankFieldNameMessage);
     }
     if (customKey.isEmpty) {
       throw ArgumentError("No custom key provided for insertion.");
