@@ -54,6 +54,8 @@ void main() {
 
     final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((socket) {
+      // stop() closes the connection while this server may still be writing.
+      socket.done.ignore();
       socket.listen((_) {
         // One burst of three frames. Delivery of the later two is decided by the
         // handle's stopped flag, not by timing, so this cannot race on a slow runner.
