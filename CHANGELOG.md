@@ -1,3 +1,17 @@
+## 1.2.10 - 2026-12-22
+
+### Added
+
+- `subscribe(onClose: ...)`: called once, with the reason, when a subscription
+  ends for any reason other than its own `stop()`.
+
+### Fixed
+
+- `SubscriptionHandle.stopped` becomes `true` when the connection closes, not
+  only after `stop()`.
+- A socket error on a subscription is reported to `onClose` instead of surfacing
+  as an unhandled asynchronous error.
+
 ## 1.2.9 - 2026-12-20
 
 ### Changed

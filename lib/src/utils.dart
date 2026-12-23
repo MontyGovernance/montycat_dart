@@ -13,9 +13,11 @@ import 'tls.dart' show TlsSettings;
 ///
 class SubscriptionHandle {
   final Socket _socket;
+  final void Function(String reason)? _onClose;
   bool _stopped = false;
 
-  SubscriptionHandle(this._socket);
+  SubscriptionHandle(this._socket, {void Function(String reason)? onClose})
+    : _onClose = onClose;
 
   /// Stops the subscription and closes the socket connection.
   /// After calling this, no further callbacks will be invoked.
@@ -25,6 +27,16 @@ class SubscriptionHandle {
     _socket.destroy();
   }
 
+  /// The connection ended without [stop] being called.
+  void _closed(String reason) {
+    if (_stopped) return;
+    _stopped = true;
+    _socket.destroy();
+    _onClose?.call(reason);
+  }
+
+  /// Whether the subscription has ended, through [stop] or because the
+  /// connection closed.
   bool get stopped => _stopped;
 }
 
@@ -35,6 +47,8 @@ class SubscriptionHandle {
 ///   - [port]: The server's port.
 ///   - [query]: The serialized data to be sent as Uint8List.
 ///   - [callback]: An optional function to handle subscription responses.
+///   - [onClose]: Called once, with the reason, when a subscription ends for any
+///     reason other than its own [SubscriptionHandle.stop].
 ///   - [tls]: What to require of the engine's certificate. Null — the default —
 ///     encrypts without checking who answers, which is what [useTls] has always
 ///     meant on this client.
@@ -52,6 +66,7 @@ Future<dynamic> sendData(
   int port,
   Uint8List query, {
   void Function(dynamic)? callback,
+  void Function(String reason)? onClose,
   bool useTls = false,
   TlsSettings? tls,
   PoolConfig? poolConfig,
@@ -83,18 +98,33 @@ Future<dynamic> sendData(
             .asBroadcastStream();
 
     if (isSubscribe) {
-      final handle = SubscriptionHandle(socket);
+      final handle = SubscriptionHandle(socket, onClose: onClose);
+      // The engine's own error frame, if it sent one before closing.
+      String? serverError;
 
-      lines.listen((line) {
-        if (!handle.stopped) {
-          try {
-            var parsed = recursiveParseJson(line.trim());
-            callback(parsed);
-          } catch (e) {
-            callback("Failed to parse: $line");
+      lines.listen(
+        (line) {
+          if (!handle.stopped) {
+            try {
+              var parsed = recursiveParseJson(line.trim());
+              if (parsed is Map &&
+                  parsed['status'] == false &&
+                  parsed['error'] != null) {
+                serverError = parsed['error'].toString();
+              }
+              callback(parsed);
+            } catch (e) {
+              callback("Failed to parse: $line");
+            }
           }
-        }
-      });
+        },
+        onError:
+            (Object e) => handle._closed(serverError ?? 'Connection error: $e'),
+        onDone:
+            () => handle._closed(
+              serverError ?? 'Connection closed by the server',
+            ),
+      );
 
       return handle;
     } else {

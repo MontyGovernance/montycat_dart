@@ -68,6 +68,7 @@ abstract class KV {
     int port,
     Uint8List query, {
     void Function(dynamic)? callback,
+    void Function(String reason)? onClose,
     bool useTls = false,
   }) async {
     return await sendData(
@@ -75,6 +76,7 @@ abstract class KV {
       port,
       query,
       callback: callback,
+      onClose: onClose,
       useTls: useTls,
       // Read from the instance rather than taken as an argument: every caller
       // of `runQuery` already passes this object's own host, port and useTls,
@@ -1010,6 +1012,10 @@ abstract class KV {
   /// - [customKey]: Custom key to monitor (converted internally).
   /// - [subscriptionPort]: Optional port override (defaults to [port] + 1).
   /// - [callback]: Function called when data is received.
+  /// - [onClose]: Called once, with the reason, when the subscription ends for
+  ///   any reason other than [SubscriptionHandle.stop]. There is no automatic
+  ///   reconnect: subscribe again, then re-read the data, because changes made
+  ///   in between are not replayed.
   ///
   /// Throws [ArgumentError] if both [key] and [customKey] are provided.
   ///
@@ -1027,6 +1033,7 @@ abstract class KV {
     String? customKey,
     int? subscriptionPort,
     void Function(dynamic)? callback,
+    void Function(String reason)? onClose,
   }) async {
     if (key != null && customKey != null) {
       throw ArgumentError("Provide either 'key' or 'customKey', not both.");
@@ -1055,6 +1062,7 @@ abstract class KV {
       usePort,
       query,
       callback: callback,
+      onClose: onClose,
       useTls: useTls,
     );
   }

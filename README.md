@@ -491,6 +491,7 @@ core behind live dashboards, notifications, and collaborative Flutter apps.
 // Whole keyspace: omit both key and customKey.
 final handle = await production.subscribe(
   callback: (event) => print('changed: $event'),
+  onClose: (reason) => print('subscription ended: $reason'),
 );
 
 // Or watch a single key (customKey is hashed for you).
@@ -509,6 +510,10 @@ oneKey.stop();
 live. Subscriptions use the **subscription port**, which defaults to `port + 1` — that is
 the second port (`21211`) published in the Docker command above. Override it with
 `subscriptionPort:` if your deployment maps it elsewhere.
+
+`onClose` is optional. It is called once when the connection ends for any reason other than
+`stop()`. The client does not reconnect by itself, and changes made while disconnected are
+not replayed: subscribe again first, then re-read the data you depend on.
 
 ## 🔐 TLS
 
